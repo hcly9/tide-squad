@@ -141,6 +141,16 @@
     .gear-desc { margin-top: 3px; color: var(--muted); font-size: 10px; }
     .gear-empty { padding: 10px; color: var(--muted); font-size: 11px; text-align: center; }
     .gear-item .btn { flex: 0 0 auto; min-height: 34px; padding: 0 10px; font-size: 11px; }
+    .gear-actions { display: flex; gap: 5px; }
+    .gear-actions .btn { min-width: 48px; }
+    .dungeon-list { display: grid; gap: 8px; padding: 2px 16px 16px; }
+    .dungeon-item { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 9px;
+      padding: 10px; border: 1px solid var(--line); border-radius: 13px; background: #fbfcff; }
+    .dungeon-item.selected { border-color: #7098ec; background: #f2f6ff; }
+    .dungeon-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: #edf3fd; font-size: 21px; }
+    .dungeon-name { font-size: 12px; font-weight: 800; }
+    .dungeon-desc { margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .dungeon-item .btn { min-height: 34px; padding: 0 9px; font-size: 11px; }
     .progression-actions { display: flex; gap: 8px; }
     .progression-actions .btn { white-space: nowrap; }
     .toast {
@@ -248,6 +258,14 @@
       <aside class="column">
         <section class="panel side-panel">
           <div class="panel-head">
+            <h2 class="panel-title">海湾副本</h2>
+            <span class="hint" id="dungeonResetHint">每日挑战次数</span>
+          </div>
+          <div class="dungeon-list" id="dungeonList"></div>
+        </section>
+
+        <section class="panel side-panel">
+          <div class="panel-head">
             <h2 class="panel-title">今日小目标</h2>
             <span class="hint">奖励会自动领取</span>
           </div>
@@ -315,10 +333,16 @@
         { name: "珊瑚护甲", emoji: "🛡️", slot: "护甲", atk: 0, hp: 45 },
         { name: "海星吊坠", emoji: "⭐", slot: "饰品", atk: 4, hp: 24 }
       ];
+      const dungeonTypes = [
+        { id: "tide", name: "潮汐秘境", emoji: "🌊", desc: "普通副本 · 高贝币掉落", difficulty: 1.08, reward: 1.35, attempts: 3, boss: false },
+        { id: "coral", name: "珊瑚宝窟", emoji: "🪸", desc: "精英副本 · 强化装备掉落", difficulty: 1.32, reward: 1.65, attempts: 2, boss: false },
+        { id: "deep", name: "深海王座", emoji: "🐙", desc: "Boss副本 · 海王级挑战", difficulty: 1.62, reward: 2.25, attempts: 1, boss: true }
+      ];
       const freshState = () => ({
         coins: 280, gems: 8, stage: 1, wins: 0, recruits: 0,
         questWinClaimed: false, questRecruitClaimed: false,
         selectedId: 1, nextId: 4, nextGearId: 1, equipment: [],
+        activeDungeon: null, dungeonAttempts: { tide: 3, coral: 2, deep: 1 }, dungeonResetDate: todayKey(),
         heroes: [
           { id: 1, type: 0, level: 1, stars: 1, duplicates: 0, active: true },
           { id: 2, type: 1, level: 1, stars: 1, duplicates: 0, active: true },
@@ -336,6 +360,11 @@
             const restored = { ...freshState(), ...saved, heroes: saved.heroes };
             restored.heroes = restored.heroes.map(hero => ({ stars: 1, duplicates: 0, ...hero }));
             restored.equipment = Array.isArray(saved.equipment) ? saved.equipment : [];
+            restored.dungeonAttempts = { tide: 3, coral: 2, deep: 1, ...(saved.dungeonAttempts || {}) };
+            if (restored.dungeonResetDate !== todayKey()) {
+              restored.dungeonAttempts = { tide: 3, coral: 2, deep: 1 };
+              restored.dungeonResetDate = todayKey();
+            }
             return restored;
           }
         } catch (error) {
@@ -356,12 +385,14 @@
       function heroType(hero) { return heroTypes[hero.type]; }
       function equippedGear(hero) { return state.equipment.filter(item => item.equippedTo === hero.id); }
       function heroHp(hero) {
-        const gearHp = equippedGear(hero).reduce((total, item) => total + item.hp, 0);
-        return Math.round((heroType(hero).hp + (hero.level - 1) * 24) * (1 + (hero.stars - 1) * .1)) + gearHp;
+        const base = (heroType(hero).hp + (hero.level - 1) * 24) * (1 + (hero.stars - 1) * .1);
+        const gearHp = equippedGear(hero).reduce((total, item) => total + item.hp + Math.round(base * (item.hpPct || 0) / 100), 0);
+        return Math.round(base) + gearHp;
       }
       function heroAtk(hero) {
-        const gearAtk = equippedGear(hero).reduce((total, item) => total + item.atk, 0);
-        return Math.round((heroType(hero).atk + (hero.level - 1) * 5) * (1 + (hero.stars - 1) * .15)) + gearAtk;
+        const base = (heroType(hero).atk + (hero.level - 1) * 5) * (1 + (hero.stars - 1) * .15);
+        const gearAtk = equippedGear(hero).reduce((total, item) => total + item.atk + Math.round(base * (item.atkPct || 0) / 100), 0);
+        return Math.round(base) + gearAtk;
       }
       function activeHeroes() { return state.heroes.filter(hero => hero.active); }
       function selectedHero() { return state.heroes.find(hero => hero.id === state.selectedId); }
@@ -370,15 +401,24 @@
         return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
       }
 
+      function todayKey() {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      }
+
       function render() {
         document.getElementById("coins").textContent = state.coins;
         document.getElementById("gems").textContent = state.gems;
-        document.getElementById("stageLabel").textContent = `海湾 · 第 ${state.stage} 关`;
+        const dungeon = dungeonTypes.find(item => item.id === state.activeDungeon);
+        document.getElementById("stageLabel").textContent = dungeon
+          ? `${dungeon.name} · 挑战`
+          : `海湾 · 第 ${state.stage} 关`;
         document.getElementById("partyCount").textContent = `(${activeHeroes().length}/3 上阵)`;
         renderRoster();
         renderBattle();
         renderQuests();
         renderCollection();
+        renderDungeons();
         const chosen = selectedHero();
         document.getElementById("selectedName").textContent = chosen
           ? `${heroType(chosen).emoji} ${heroType(chosen).name} · Lv.${chosen.level} · ⭐${chosen.stars}`
@@ -456,6 +496,58 @@
         document.getElementById("recruitReward").textContent = state.questRecruitClaimed ? "已领取" : `🎁 ${recruits >= 2 ? "已完成" : "40"}`;
       }
 
+      function renderDungeons() {
+        const list = document.getElementById("dungeonList");
+        const expeditionSelected = !state.activeDungeon;
+        const expeditionHtml = `<div class="dungeon-item ${expeditionSelected ? "selected" : ""}">
+            <div class="dungeon-icon">🏝️</div>
+            <div>
+              <div class="dungeon-name">海湾远征</div>
+              <div class="dungeon-desc">常驻关卡 · 无次数限制</div>
+            </div>
+            <button class="btn ${expeditionSelected ? "secondary" : ""}" type="button" data-dungeon-id="expedition">
+              ${expeditionSelected ? "已选择" : "挑战"}
+            </button>
+          </div>`;
+        list.innerHTML = expeditionHtml + dungeonTypes.map(dungeon => {
+          const attempts = state.dungeonAttempts[dungeon.id] ?? dungeon.attempts;
+          const selected = state.activeDungeon === dungeon.id;
+          return `<div class="dungeon-item ${selected ? "selected" : ""}">
+            <div class="dungeon-icon">${dungeon.emoji}</div>
+            <div>
+              <div class="dungeon-name">${escapeHtml(dungeon.name)}</div>
+              <div class="dungeon-desc">${escapeHtml(dungeon.desc)} · 剩余 ${attempts}</div>
+            </div>
+            <button class="btn ${selected ? "secondary" : ""}" type="button" data-dungeon-id="${dungeon.id}" ${attempts <= 0 ? "disabled" : ""}>
+              ${selected ? "已选择" : attempts > 0 ? "挑战" : "已用尽"}
+            </button>
+          </div>`;
+        }).join("");
+        list.querySelectorAll("[data-dungeon-id]").forEach(button => {
+          button.addEventListener("click", () => selectDungeon(button.dataset.dungeonId));
+        });
+        document.getElementById("dungeonResetHint").textContent = "每日刷新挑战次数";
+      }
+
+      function selectDungeon(id) {
+        if (battle.status === "running") return showToast("战斗中无法切换副本");
+        if (id === "expedition") {
+          state.activeDungeon = null;
+          battle = { status: "idle", party: [], enemies: [], timer: null, turns: 0 };
+          saveState();
+          render();
+          showToast("已选择：海湾远征");
+          return;
+        }
+        if ((state.dungeonAttempts[id] ?? 0) <= 0) return showToast("今日挑战次数已用尽");
+        state.activeDungeon = id;
+        battle = { status: "idle", party: [], enemies: [], timer: null, turns: 0 };
+        saveState();
+        render();
+        const dungeon = dungeonTypes.find(item => item.id === id);
+        showToast(`已选择：${dungeon.name}`);
+      }
+
       function renderCollection() {
         document.getElementById("collection").innerHTML = heroTypes.slice(0, 8).map(type => {
           const discovered = state.heroes.some(hero => hero.type === heroTypes.indexOf(type));
@@ -472,20 +564,31 @@
         list.innerHTML = state.equipment.map(item => {
           const gear = gearTypes[item.type];
           const owner = state.heroes.find(hero => hero.id === item.equippedTo);
-          const stats = [item.atk ? `攻击 +${item.atk}` : "", item.hp ? `生命 +${item.hp}` : ""].filter(Boolean).join(" · ");
+          const stats = [
+            item.atk ? `攻击 +${item.atk}` : "",
+            item.hp ? `生命 +${item.hp}` : "",
+            item.atkPct ? `攻击 +${item.atkPct}%` : "",
+            item.hpPct ? `生命 +${item.hpPct}%` : ""
+          ].filter(Boolean).join(" · ");
           const equippedBySelected = owner && owner.id === state.selectedId;
           return `<div class="gear-item">
             <div class="gear-info">
               <div class="gear-name">${gear.emoji} ${escapeHtml(gear.name)}</div>
               <div class="gear-desc">${gear.slot} · ${stats}${owner ? ` · ${escapeHtml(heroType(owner).name)}` : ""}</div>
             </div>
-            <button class="btn ${equippedBySelected ? "secondary" : ""}" type="button" data-gear-id="${item.id}">
-              ${equippedBySelected ? "卸下" : owner ? "换给我" : "穿戴"}
-            </button>
+            <div class="gear-actions">
+              <button class="btn ${equippedBySelected ? "secondary" : ""}" type="button" data-gear-id="${item.id}" data-action="wear">
+                ${equippedBySelected ? "卸下" : owner ? "换给" : "穿戴"}
+              </button>
+              <button class="btn gold" type="button" data-gear-id="${item.id}" data-action="reforge">洗练</button>
+            </div>
           </div>`;
         }).join("");
         list.querySelectorAll("[data-gear-id]").forEach(button => {
-          button.addEventListener("click", () => toggleEquipment(Number(button.dataset.gearId)));
+          const id = Number(button.dataset.gearId);
+          button.addEventListener("click", () => button.dataset.action === "reforge"
+            ? reforgeEquipment(id)
+            : toggleEquipment(id));
         });
       }
 
@@ -509,6 +612,27 @@
         render();
       }
 
+      function reforgeEquipment(id) {
+        if (battle.status === "running") return showToast("战斗中无法洗练装备");
+        const item = state.equipment.find(gear => gear.id === id);
+        if (!item) return;
+        const cost = 80;
+        if (state.coins < cost) return showToast("贝币不足，需要 80 贝币洗练");
+        state.coins -= cost;
+        item.atkPct = 0;
+        item.hpPct = 0;
+        const roll = Math.random();
+        if (roll < .45) item.atkPct = 3 + Math.floor(Math.random() * 8);
+        else if (roll < .9) item.hpPct = 4 + Math.floor(Math.random() * 10);
+        else {
+          item.atkPct = 2 + Math.floor(Math.random() * 5);
+          item.hpPct = 3 + Math.floor(Math.random() * 6);
+        }
+        saveState();
+        render();
+        showToast(`${gearTypes[item.type].name} 洗练完成：${item.atkPct ? `攻击 +${item.atkPct}%` : ""}${item.atkPct && item.hpPct ? " · " : ""}${item.hpPct ? `生命 +${item.hpPct}%` : ""}`);
+      }
+
       function upgradeStar() {
         const hero = selectedHero();
         if (!hero) return showToast("请先选择伙伴");
@@ -529,6 +653,8 @@
           type,
           atk: gear.atk ? gear.atk + Math.floor((state.stage - 1) / 5) * 2 : 0,
           hp: gear.hp ? gear.hp + Math.floor((state.stage - 1) / 5) * 10 : 0,
+          atkPct: 0,
+          hpPct: 0,
           equippedTo: null
         };
         state.equipment.push(item);
@@ -537,11 +663,20 @@
 
       function makeEnemies() {
         const count = Math.min(3, 2 + Math.floor((state.stage - 1) / 3));
+        const dungeon = dungeonTypes.find(item => item.id === state.activeDungeon);
+        const dungeonScale = dungeon ? dungeon.difficulty : 1;
         return Array.from({ length: count }, (_, index) => {
           const type = enemyTypes[(state.stage + index - 1) % enemyTypes.length];
-          const scale = 1 + (state.stage - 1) * .17;
+          const scale = dungeonScale * (1 + (state.stage - 1) * .17);
           const hp = Math.round(type.hp * scale);
-          return { name: type.name, emoji: type.emoji, hp, maxHp: hp, atk: Math.round(type.atk * scale) };
+          const isBoss = dungeon && dungeon.boss && index === count - 1;
+          return {
+            name: isBoss ? "深海潮王" : type.name,
+            emoji: isBoss ? "👑" : type.emoji,
+            hp: isBoss ? Math.round(hp * 1.8) : hp,
+            maxHp: isBoss ? Math.round(hp * 1.8) : hp,
+            atk: Math.round(type.atk * scale * (isBoss ? 1.35 : 1))
+          };
         });
       }
 
@@ -621,6 +756,13 @@
         if (battle.status === "running") return;
         const party = activeHeroes();
         if (!party.length) return showToast("至少安排一位伙伴上阵");
+        const dungeon = dungeonTypes.find(item => item.id === state.activeDungeon);
+        if (dungeon) {
+          const attempts = state.dungeonAttempts[dungeon.id] ?? dungeon.attempts;
+          if (attempts <= 0) return showToast("今日副本次数已用尽");
+          state.dungeonAttempts[dungeon.id] = attempts - 1;
+          saveState();
+        }
         if (battle.timer) clearInterval(battle.timer);
         battle = {
           status: "running",
@@ -669,10 +811,14 @@
         battle.status = won ? "won" : "lost";
         if (won) {
           const reward = 45 + state.stage * 15;
+          const dungeon = dungeonTypes.find(item => item.id === state.activeDungeon);
+          const dungeonMultiplier = dungeon ? dungeon.reward : 1;
+          const coinsReward = Math.round(reward * dungeonMultiplier);
           const droppedGear = awardEquipment();
-          state.coins += reward;
+          if (dungeon && dungeon.boss) awardEquipment();
+          state.coins += coinsReward;
           state.wins += 1;
-          document.getElementById("battleLog").textContent = `远征胜利！获得 ${reward} 枚贝币和装备：${droppedGear.name}。`;
+          document.getElementById("battleLog").textContent = `${dungeon ? dungeon.name : "远征"}胜利！获得 ${coinsReward} 枚贝币和装备：${droppedGear.name}${dungeon && dungeon.boss ? "（及Boss额外装备）" : ""}。`;
           if (!state.questWinClaimed) {
             state.questWinClaimed = true;
             state.coins += 80;
