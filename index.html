@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f8ff">
+  <title>潮汐小队</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #263650;
+      --muted: #74839b;
+      --blue: #477be8;
+      --blue-dark: #315dc2;
+      --line: #e7edf7;
+      --paper: #fff;
+      --bg: #f3f6fc;
+      --gold: #f0ad42;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at 50% -10%, #e5efff 0, transparent 48%),
+        var(--bg);
+    }
+    button { font: inherit; }
+    .app { width: min(1120px, 100%); margin: 0 auto; padding: 22px 24px 40px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      display: grid; place-items: center; width: 46px; height: 46px; border-radius: 16px;
+      color: white; font-size: 24px; background: linear-gradient(145deg, #76c9f3, #477be8);
+      box-shadow: 0 8px 18px #477be833;
+    }
+    h1 { margin: 0; font-size: 21px; letter-spacing: .02em; }
+    .subtitle { margin-top: 2px; color: var(--muted); font-size: 12px; }
+    .wallet { display: flex; align-items: center; gap: 8px; }
+    .wallet-pill {
+      display: flex; align-items: center; gap: 7px; padding: 9px 13px; border: 1px solid var(--line);
+      border-radius: 999px; background: #ffffffc9; font-size: 14px; font-weight: 750;
+    }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(290px, .9fr); gap: 18px; align-items: start; }
+    .column { display: grid; gap: 18px; }
+    .panel {
+      overflow: hidden; border: 1px solid #e8edf5; border-radius: 22px; background: var(--paper);
+      box-shadow: 0 8px 28px #29466d0a;
+    }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 14px; }
+    .panel-title { margin: 0; font-size: 15px; font-weight: 800; }
+    .hint { color: var(--muted); font-size: 12px; }
+    .battle-stage {
+      position: relative; min-height: 303px; padding: 22px 24px 14px; overflow: hidden;
+      background:
+        radial-gradient(ellipse at 50% 105%, #b8e4ed 0, #d6f0f3 27%, transparent 58%),
+        linear-gradient(180deg, #eaf4ff, #f8fbff 62%, #e9f6f7);
+    }
+    .battle-stage::before, .battle-stage::after {
+      position: absolute; content: ""; pointer-events: none; border-radius: 50%; opacity: .46;
+      background: #fff;
+    }
+    .battle-stage::before { width: 105px; height: 25px; left: 9%; top: 44px; box-shadow: 26px -9px 0 2px #fff, 48px 0 0 -1px #fff; }
+    .battle-stage::after { width: 100px; height: 22px; right: 7%; top: 77px; box-shadow: 21px -10px 0 2px #fff, 45px 0 0 -1px #fff; }
+    .battle-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; }
+    .stage-label, .battle-state {
+      padding: 7px 11px; border-radius: 999px; background: #ffffffc9; font-size: 12px; font-weight: 750;
+    }
+    .battle-state { color: var(--muted); }
+    .battle-state.live { color: #df6e4e; }
+    .arena { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 54px 1fr; align-items: center; min-height: 214px; }
+    .fighters { display: flex; justify-content: center; align-items: center; gap: clamp(4px, 2vw, 18px); }
+    .fighter { width: min(30%, 102px); min-width: 70px; text-align: center; }
+    .fighter .avatar {
+      display: grid; place-items: center; width: 72px; height: 72px; margin: 0 auto 7px; border: 3px solid #ffffffd9;
+      border-radius: 25px; background: linear-gradient(145deg, #fff, #dceaff); font-size: 36px;
+      box-shadow: 0 9px 20px #50759c24; transition: transform .18s, filter .18s;
+    }
+    .fighter.enemy .avatar { background: linear-gradient(145deg, #fff2ec, #ffd8cb); }
+    .fighter.hit .avatar { transform: translateX(7px) rotate(5deg); filter: brightness(1.18); }
+    .fighter.enemy.hit .avatar { transform: translateX(-7px) rotate(-5deg); }
+    .fighter.down { opacity: .42; filter: grayscale(1); }
+    .fighter-name { overflow: hidden; color: #40516c; font-size: 11px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+    .hp-track { height: 6px; margin-top: 5px; overflow: hidden; border-radius: 99px; background: #dce4ef; }
+    .hp-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #59c99a, #91d97b); transition: width .25s; }
+    .enemy .hp-fill { background: linear-gradient(90deg, #ff937c, #ed6675); }
+    .vs { color: #83a2c9; font-size: 17px; font-weight: 900; text-align: center; }
+    .battle-footer { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 9px; }
+    .log-line { max-width: 76%; overflow: hidden; color: #71819a; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .actions { display: flex; gap: 9px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 15px;
+      border: 0; border-radius: 12px; color: white; background: var(--blue); cursor: pointer; font-size: 13px; font-weight: 800;
+      box-shadow: 0 5px 12px #477be82e; transition: transform .12s, background .12s, opacity .12s;
+    }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); background: var(--blue-dark); }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: .46; cursor: not-allowed; box-shadow: none; }
+    .btn.secondary { color: #4a6388; background: #edf3fd; box-shadow: none; }
+    .btn.secondary:hover:not(:disabled) { background: #e1ebfb; }
+    .btn.gold { color: #654516; background: #ffdb91; box-shadow: 0 5px 12px #f0ad4224; }
+    .btn.gold:hover:not(:disabled) { background: #ffd178; }
+    .party-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 0 18px 18px; }
+    .hero-card {
+      min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: #fbfcff; cursor: pointer;
+      transition: border .14s, transform .14s, background .14s;
+    }
+    .hero-card:hover { transform: translateY(-2px); border-color: #b7cdf6; }
+    .hero-card.selected { border-color: #7098ec; background: #f2f6ff; box-shadow: inset 0 0 0 1px #7098ec; }
+    .hero-card.inactive { opacity: .64; background: #f7f8fb; }
+    .hero-card-top { display: flex; align-items: center; gap: 9px; }
+    .hero-icon { display: grid; place-items: center; flex: 0 0 42px; height: 42px; border-radius: 13px; background: #eef4ff; font-size: 23px; }
+    .hero-meta { min-width: 0; }
+    .hero-name { overflow: hidden; font-size: 12px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+    .hero-class { margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .hero-stats { display: flex; justify-content: space-between; gap: 4px; margin-top: 11px; color: #71819a; font-size: 10px; }
+    .badge { color: #477be8; font-weight: 800; }
+    .roster-note { padding: 0 20px 16px; color: var(--muted); font-size: 11px; }
+    .upgrade-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px 18px; }
+    .selected-info { min-width: 0; }
+    .selected-name { font-size: 14px; font-weight: 800; }
+    .selected-desc { margin-top: 4px; color: var(--muted); font-size: 11px; }
+    .side-panel { padding-bottom: 17px; }
+    .side-panel .panel-head { padding-bottom: 8px; }
+    .quest { margin: 0 16px 10px; padding: 13px; border: 1px solid var(--line); border-radius: 14px; background: #fbfcff; }
+    .quest-row { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; font-weight: 750; }
+    .quest-reward { color: #bd7d1b; white-space: nowrap; }
+    .quest-track { height: 5px; margin-top: 9px; overflow: hidden; border-radius: 99px; background: #e9eef6; }
+    .quest-fill { height: 100%; border-radius: inherit; background: #83cda1; transition: width .3s; }
+    .collection { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 4px 16px 0; }
+    .collection-item { display: grid; place-items: center; min-height: 69px; border: 1px solid var(--line); border-radius: 13px; background: #fbfcff; }
+    .collection-item span:first-child { font-size: 24px; }
+    .collection-item span:last-child { color: var(--muted); font-size: 9px; }
+    .toast {
+      position: fixed; z-index: 10; left: 50%; bottom: 24px; padding: 11px 16px; border-radius: 12px;
+      color: #fff; background: #263650eF; box-shadow: 0 8px 24px #17263c30; font-size: 13px;
+      opacity: 0; pointer-events: none; transform: translate(-50%, 10px); transition: opacity .2s, transform .2s;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .footer-note { margin-top: 16px; color: #9aa6b8; font-size: 11px; text-align: center; }
+    .noscript-warning {
+      margin: 12px auto; width: min(1120px, calc(100% - 24px)); padding: 14px 16px; border: 1px solid #f1c47b;
+      border-radius: 14px; color: #704b16; background: #fff6e3; font-size: 14px; line-height: 1.5;
+    }
+    @media (max-width: 760px) {
+      .app { padding: 14px 12px 28px; }
+      .layout { grid-template-columns: 1fr; gap: 14px; }
+      .column { gap: 14px; }
+      .battle-stage { min-height: 288px; padding: 17px 12px 13px; }
+      .arena { grid-template-columns: 1fr 32px 1fr; min-height: 205px; }
+      .fighter .avatar { width: 62px; height: 62px; border-radius: 21px; font-size: 31px; }
+      .party-grid { gap: 7px; padding: 0 11px 14px; }
+      .hero-card { padding: 9px 8px; }
+      .hero-icon { flex-basis: 34px; height: 34px; font-size: 19px; }
+      .hero-name { font-size: 11px; }
+      .hero-class { font-size: 9px; }
+      .hero-stats { font-size: 9px; }
+    }
+    @media (max-width: 390px) {
+      .brand-mark { width: 40px; height: 40px; }
+      h1 { font-size: 18px; }
+      .wallet-pill { padding: 8px 10px; font-size: 12px; }
+      .party-grid { grid-template-columns: repeat(2, 1fr); }
+      .fighter { min-width: 60px; }
+      .fighter .avatar { width: 54px; height: 54px; font-size: 27px; }
+      .upgrade-row { align-items: flex-start; flex-direction: column; }
+      .upgrade-row .btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <noscript><div class="noscript-warning">当前打开方式没有运行游戏脚本。请先下载此 HTML 文件，再选择“用 Chrome 浏览器打开”，不要使用文件预览功能。</div></noscript>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">🌊</div>
+        <div>
+          <h1>潮汐小队</h1>
+          <div class="subtitle">轻松放置 · 组队冒险 · 原创玩法原型</div>
+        </div>
+      </div>
+      <div class="wallet" aria-label="资源">
+        <div class="wallet-pill">🪙 <span id="coins">0</span></div>
+        <div class="wallet-pill">💎 <span id="gems">0</span></div>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="column">
+        <section class="panel">
+          <div class="battle-stage">
+            <div class="battle-top">
+              <span class="stage-label" id="stageLabel">海湾 · 第 1 关</span>
+              <span class="battle-state" id="battleState">等待出发</span>
+            </div>
+            <div class="arena">
+              <div class="fighters" id="partyBattle" aria-label="我方队伍"></div>
+              <div class="vs">VS</div>
+              <div class="fighters" id="enemyBattle" aria-label="对手队伍"></div>
+            </div>
+            <div class="battle-footer">
+              <span id="battleLog" class="log-line">招募伙伴，准备探索潮汐海湾。</span>
+            </div>
+          </div>
+          <div class="panel-head">
+            <h2 class="panel-title">远征战场</h2>
+            <div class="actions">
+              <button class="btn gold" id="supplyBtn" type="button">🪙 补给 +100</button>
+              <button class="btn secondary" id="restartBtn" type="button">重新挑战</button>
+              <button class="btn" id="battleBtn" type="button">⚔️ 开始战斗</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">伙伴小队 <span class="hint" id="partyCount"></span></h2>
+            <button class="btn gold" id="recruitBtn" type="button">✨ 招募伙伴 · 100</button>
+          </div>
+          <div class="party-grid" id="heroRoster"></div>
+          <div class="roster-note">点选伙伴查看详情；上阵最多 3 位。先点已上阵伙伴可将其替换下场。</div>
+          <div class="upgrade-row">
+            <div class="selected-info">
+              <div class="selected-name" id="selectedName">选择一位伙伴</div>
+              <div class="selected-desc" id="selectedDesc">升级可提升攻击力与生命值。</div>
+            </div>
+            <button class="btn secondary" id="upgradeBtn" type="button">⬆️ 升级 · 50</button>
+          </div>
+        </section>
+      </section>
+
+      <aside class="column">
+        <section class="panel side-panel">
+          <div class="panel-head">
+            <h2 class="panel-title">今日小目标</h2>
+            <span class="hint">奖励会自动领取</span>
+          </div>
+          <div class="quest">
+            <div class="quest-row"><span>赢下一场远征</span><span class="quest-reward" id="questReward">🎁 80</span></div>
+            <div class="quest-track"><div class="quest-fill" id="questProgress" style="width:0%"></div></div>
+          </div>
+          <div class="quest">
+            <div class="quest-row"><span>招募 2 位伙伴</span><span class="quest-reward" id="recruitReward">🎁 40</span></div>
+            <div class="quest-track"><div class="quest-fill" id="recruitProgress" style="width:0%"></div></div>
+          </div>
+        </section>
+
+        <section class="panel side-panel">
+          <div class="panel-head">
+            <h2 class="panel-title">海湾图鉴</h2>
+            <span class="hint">已发现的伙伴</span>
+          </div>
+          <div class="collection" id="collection"></div>
+        </section>
+
+        <section class="panel side-panel">
+          <div class="panel-head">
+            <h2 class="panel-title">冒险提示</h2>
+          </div>
+          <div style="padding: 0 18px; color: #74839b; font-size: 12px; line-height: 1.75">
+            战斗会自动进行。胜利获得贝币与关卡进度；招募新伙伴、升级主力，挑战更强的海湾守卫。
+          </div>
+        </section>
+      </aside>
+    </div>
+    <div class="footer-note">潮汐小队 · 单页可玩原型 · 进度保存在当前浏览器</div>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = "tide-squad-save-v1";
+      const heroTypes = [
+        { name: "泡泡船长", role: "前排守护", emoji: "🐙", hp: 148, atk: 15, color: "海湾" },
+        { name: "珊瑚弓手", role: "远程输出", emoji: "🪸", hp: 93, atk: 24, color: "珊瑚" },
+        { name: "海盐药师", role: "潮汐支援", emoji: "🧂", hp: 112, atk: 18, color: "海盐" },
+        { name: "浪花骑士", role: "突击战士", emoji: "🦀", hp: 126, atk: 21, color: "浪花" },
+        { name: "月光水母", role: "星辉术士", emoji: "🪼", hp: 101, atk: 27, color: "月光" },
+        { name: "礁石龟师", role: "坚韧卫士", emoji: "🐢", hp: 172, atk: 13, color: "礁石" },
+        { name: "风帆信使", role: "疾风游侠", emoji: "🐬", hp: 104, atk: 23, color: "疾风" },
+        { name: "灯塔学者", role: "秘法顾问", emoji: "🦉", hp: 98, atk: 26, color: "灯塔" }
+      ];
+      const enemyTypes = [
+        { name: "迷雾水母", emoji: "🪼", hp: 78, atk: 9 },
+        { name: "礁滩蟹兵", emoji: "🦀", hp: 105, atk: 11 },
+        { name: "漂流海盗", emoji: "🏴‍☠️", hp: 92, atk: 13 },
+        { name: "深海守卫", emoji: "🐡", hp: 125, atk: 15 }
+      ];
+      const freshState = () => ({
+        coins: 280, gems: 8, stage: 1, wins: 0, recruits: 0,
+        questWinClaimed: false, questRecruitClaimed: false,
+        selectedId: 1, nextId: 4,
+        heroes: [
+          { id: 1, type: 0, level: 1, active: true },
+          { id: 2, type: 1, level: 1, active: true },
+          { id: 3, type: 2, level: 1, active: true }
+        ]
+      });
+      let state = loadState();
+      let battle = { status: "idle", party: [], enemies: [], timer: null, turns: 0 };
+      let toastTimer;
+
+      function loadState() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          if (saved && Array.isArray(saved.heroes) && typeof saved.coins === "number") {
+            return { ...freshState(), ...saved, heroes: saved.heroes };
+          }
+        } catch (error) {
+          console.warn("读取本地进度失败，将使用新游戏进度。", error);
+        }
+        return freshState();
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (error) {
+          console.warn("保存本地进度失败。", error);
+          showToast("浏览器无法保存进度");
+        }
+      }
+
+      function heroType(hero) { return heroTypes[hero.type]; }
+      function heroHp(hero) { return heroType(hero).hp + (hero.level - 1) * 24; }
+      function heroAtk(hero) { return heroType(hero).atk + (hero.level - 1) * 5; }
+      function activeHeroes() { return state.heroes.filter(hero => hero.active); }
+      function selectedHero() { return state.heroes.find(hero => hero.id === state.selectedId); }
+      function enemyHp(enemy) { return enemy.maxHp; }
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+      }
+
+      function render() {
+        document.getElementById("coins").textContent = state.coins;
+        document.getElementById("gems").textContent = state.gems;
+        document.getElementById("stageLabel").textContent = `海湾 · 第 ${state.stage} 关`;
+        document.getElementById("partyCount").textContent = `(${activeHeroes().length}/3 上阵)`;
+        renderRoster();
+        renderBattle();
+        renderQuests();
+        renderCollection();
+        const chosen = selectedHero();
+        document.getElementById("selectedName").textContent = chosen
+          ? `${heroType(chosen).emoji} ${heroType(chosen).name} · Lv.${chosen.level}`
+          : "选择一位伙伴";
+        document.getElementById("selectedDesc").textContent = chosen
+          ? `${heroType(chosen).role}　攻击 ${heroAtk(chosen)}　生命 ${heroHp(chosen)}`
+          : "升级可提升攻击力与生命值。";
+        document.getElementById("upgradeBtn").disabled = !chosen || state.coins < upgradeCost(chosen);
+        document.getElementById("upgradeBtn").textContent = `⬆️ 升级 · ${chosen ? upgradeCost(chosen) : 50}`;
+        document.getElementById("recruitBtn").disabled = state.coins < 100;
+        document.getElementById("supplyBtn").disabled = false;
+        document.getElementById("battleBtn").disabled = battle.status === "running" || activeHeroes().length === 0;
+        document.getElementById("battleBtn").textContent = battle.status === "running"
+          ? "⚔️ 战斗进行中" : battle.status === "won" ? "🏁 已获胜" : battle.status === "lost" ? "🔁 再试一次" : "⚔️ 开始战斗";
+        document.getElementById("restartBtn").disabled = battle.status === "running" || activeHeroes().length === 0;
+      }
+
+      function renderRoster() {
+        const roster = document.getElementById("heroRoster");
+        roster.innerHTML = state.heroes.map(hero => {
+          const type = heroType(hero);
+          const isSelected = hero.id === state.selectedId;
+          return `<button type="button" class="hero-card ${isSelected ? "selected" : ""} ${hero.active ? "" : "inactive"}"
+            data-hero-id="${hero.id}" aria-pressed="${isSelected}" aria-label="${escapeHtml(type.name)}，${hero.active ? "已上阵" : "待命"}">
+            <div class="hero-card-top">
+              <span class="hero-icon">${type.emoji}</span>
+              <span class="hero-meta"><span class="hero-name">${escapeHtml(type.name)}</span><span class="hero-class">${escapeHtml(type.role)}</span></span>
+            </div>
+            <div class="hero-stats"><span>Lv.${hero.level}　⚔ ${heroAtk(hero)}</span><span class="badge">${hero.active ? "上阵" : "待命"}</span></div>
+          </button>`;
+        }).join("");
+        roster.querySelectorAll("[data-hero-id]").forEach(button => {
+          button.addEventListener("click", () => selectHero(Number(button.dataset.heroId)));
+        });
+      }
+
+      function renderBattle() {
+        const partyRoot = document.getElementById("partyBattle");
+        const enemyRoot = document.getElementById("enemyBattle");
+        const livingParty = battle.party.length ? battle.party : activeHeroes().map(hero => ({
+          id: hero.id, type: hero.type, level: hero.level, hp: heroHp(hero), maxHp: heroHp(hero), atk: heroAtk(hero), active: hero.active
+        }));
+        const livingEnemies = battle.enemies.length ? battle.enemies : makeEnemies();
+        partyRoot.innerHTML = livingParty.map((hero, index) => fighterHtml(hero, false, index)).join("");
+        enemyRoot.innerHTML = livingEnemies.map((enemy, index) => fighterHtml(enemy, true, index)).join("");
+        const stateNode = document.getElementById("battleState");
+        stateNode.className = `battle-state ${battle.status === "running" ? "live" : ""}`;
+        const labels = { idle: "等待出发", running: "战斗中", won: "远征胜利", lost: "队伍撤退" };
+        stateNode.textContent = labels[battle.status];
+      }
+
+      function fighterHtml(unit, enemy, index) {
+        const hp = Math.max(0, unit.hp);
+        const percent = Math.max(0, Math.min(100, (hp / unit.maxHp) * 100));
+        const name = enemy ? unit.name : heroType(unit).name;
+        const emoji = enemy ? unit.emoji : heroType(unit).emoji;
+        const hit = unit.hit ? "hit" : "";
+        return `<div class="fighter ${enemy ? "enemy" : ""} ${hp <= 0 ? "down" : ""} ${hit}" data-fighter="${enemy ? "enemy" : "party"}-${index}">
+          <div class="avatar">${emoji}</div><div class="fighter-name">${escapeHtml(name)}</div>
+          <div class="hp-track"><div class="hp-fill" style="width:${percent}%"></div></div>
+        </div>`;
+      }
+
+      function renderQuests() {
+        const wins = Math.min(1, state.wins);
+        const recruits = Math.min(2, state.recruits);
+        document.getElementById("questProgress").style.width = `${wins * 100}%`;
+        document.getElementById("recruitProgress").style.width = `${recruits * 50}%`;
+        document.getElementById("questReward").textContent = state.questWinClaimed ? "已领取" : `🎁 ${wins ? "已完成" : "80"}`;
+        document.getElementById("recruitReward").textContent = state.questRecruitClaimed ? "已领取" : `🎁 ${recruits >= 2 ? "已完成" : "40"}`;
+      }
+
+      function renderCollection() {
+        document.getElementById("collection").innerHTML = heroTypes.slice(0, 8).map(type => {
+          const discovered = state.heroes.some(hero => hero.type === heroTypes.indexOf(type));
+          return `<div class="collection-item" title="${escapeHtml(type.name)}"><span>${discovered ? type.emoji : "❔"}</span><span>${discovered ? escapeHtml(type.name) : "未发现"}</span></div>`;
+        }).join("");
+      }
+
+      function makeEnemies() {
+        const count = Math.min(3, 2 + Math.floor((state.stage - 1) / 3));
+        return Array.from({ length: count }, (_, index) => {
+          const type = enemyTypes[(state.stage + index - 1) % enemyTypes.length];
+          const scale = 1 + (state.stage - 1) * .17;
+          const hp = Math.round(type.hp * scale);
+          return { name: type.name, emoji: type.emoji, hp, maxHp: hp, atk: Math.round(type.atk * scale) };
+        });
+      }
+
+      function selectHero(id) {
+        if (battle.status === "running") return showToast("战斗中无法调整阵容");
+        const hero = state.heroes.find(item => item.id === id);
+        if (!hero) return;
+        state.selectedId = id;
+        if (hero.active) {
+          if (activeHeroes().length === 1) {
+            saveState(); render(); return showToast("至少保留一位上阵伙伴");
+          }
+          hero.active = false;
+          showToast(`${heroType(hero).name} 已回到待命`);
+        } else if (activeHeroes().length < 3) {
+          hero.active = true;
+          showToast(`${heroType(hero).name} 加入小队`);
+        } else {
+          showToast("小队已满，请先让一位伙伴待命");
+        }
+        saveState();
+        render();
+      }
+
+      function upgradeCost(hero) { return 50 + (hero.level - 1) * 35; }
+
+      function claimSupply() {
+        state.coins += 100;
+        saveState();
+        render();
+        showToast("领取成功：获得 100 枚贝币");
+      }
+
+      function upgradeSelected() {
+        const hero = selectedHero();
+        if (!hero) return showToast("请先选择伙伴");
+        const cost = upgradeCost(hero);
+        if (state.coins < cost) return showToast("贝币不足，先完成一场远征吧");
+        state.coins -= cost;
+        hero.level += 1;
+        saveState();
+        render();
+        showToast(`${heroType(hero).name} 升至 Lv.${hero.level}`);
+      }
+
+      function recruit() {
+        if (state.coins < 100) return showToast("贝币不足，胜利可获得更多贝币");
+        state.coins -= 100;
+        const undiscovered = heroTypes.map((_, index) => index).filter(type => !state.heroes.some(hero => hero.type === type));
+        const type = undiscovered.length
+          ? undiscovered[Math.floor(Math.random() * undiscovered.length)]
+          : Math.floor(Math.random() * heroTypes.length);
+        const hero = { id: state.nextId++, type, level: 1, active: activeHeroes().length < 3 };
+        state.heroes.push(hero);
+        state.selectedId = hero.id;
+        state.recruits += 1;
+        if (state.recruits >= 2 && !state.questRecruitClaimed) {
+          state.questRecruitClaimed = true;
+          state.coins += 40;
+          showToast(`招募成功：${heroType(hero).name}！目标奖励 +40 贝币`);
+        } else {
+          showToast(`新伙伴加入：${heroType(hero).name}`);
+        }
+        saveState();
+        render();
+      }
+
+      function startBattle() {
+        if (battle.status === "running") return;
+        const party = activeHeroes();
+        if (!party.length) return showToast("至少安排一位伙伴上阵");
+        if (battle.timer) clearInterval(battle.timer);
+        battle = {
+          status: "running",
+          party: party.map(hero => ({ id: hero.id, type: hero.type, level: hero.level, hp: heroHp(hero), maxHp: heroHp(hero), atk: heroAtk(hero), active: true })),
+          enemies: makeEnemies(),
+          timer: null,
+          turns: 0
+        };
+        document.getElementById("battleLog").textContent = "小队出发！伙伴们正在自动交锋。";
+        render();
+        battle.timer = setInterval(battleTurn, 850);
+      }
+
+      function battleTurn() {
+        if (battle.status !== "running") return;
+        const partyAlive = battle.party.filter(unit => unit.hp > 0);
+        const enemiesAlive = battle.enemies.filter(unit => unit.hp > 0);
+        if (!enemiesAlive.length) return finishBattle(true);
+        if (!partyAlive.length) return finishBattle(false);
+        battle.turns += 1;
+        const attacker = partyAlive[(battle.turns - 1) % partyAlive.length];
+        const target = enemiesAlive[(battle.turns - 1) % enemiesAlive.length];
+        target.hp = Math.max(0, target.hp - attacker.atk);
+        target.hit = true;
+        setTimeout(() => { target.hit = false; if (battle.status !== "idle") renderBattle(); }, 180);
+        if (target.hp <= 0) {
+          document.getElementById("battleLog").textContent = `${heroType(attacker).name} 击退了 ${target.name}！`;
+        } else {
+          document.getElementById("battleLog").textContent = `${heroType(attacker).name} 对 ${target.name} 造成 ${attacker.atk} 点伤害。`;
+        }
+        if (battle.enemies.every(unit => unit.hp <= 0)) return finishBattle(true);
+        const targetHero = partyAlive[battle.turns % partyAlive.length];
+        const enemy = enemiesAlive[battle.turns % enemiesAlive.length];
+        if (enemy.hp > 0 && targetHero) {
+          targetHero.hp = Math.max(0, targetHero.hp - enemy.atk);
+          targetHero.hit = true;
+          setTimeout(() => { targetHero.hit = false; if (battle.status !== "idle") renderBattle(); }, 180);
+        }
+        render();
+        if (battle.party.every(unit => unit.hp <= 0)) finishBattle(false);
+      }
+
+      function finishBattle(won) {
+        if (battle.timer) clearInterval(battle.timer);
+        battle.timer = null;
+        battle.status = won ? "won" : "lost";
+        if (won) {
+          const reward = 45 + state.stage * 15;
+          state.coins += reward;
+          state.wins += 1;
+          document.getElementById("battleLog").textContent = `远征胜利！获得 ${reward} 枚贝币。`;
+          if (!state.questWinClaimed) {
+            state.questWinClaimed = true;
+            state.coins += 80;
+            document.getElementById("battleLog").textContent += " 今日目标奖励 +80！";
+          }
+          state.stage += 1;
+        } else {
+          state.coins += 30;
+          document.getElementById("battleLog").textContent = "小队暂时撤退，获得 30 枚贝币作为补给。";
+        }
+        saveState();
+        render();
+      }
+
+      function resetBattle() {
+        if (battle.timer) clearInterval(battle.timer);
+        battle = { status: "idle", party: [], enemies: [], timer: null, turns: 0 };
+        document.getElementById("battleLog").textContent = "阵容已恢复，准备再次探索潮汐海湾。";
+        render();
+      }
+
+      function showToast(message) {
+        const node = document.getElementById("toast");
+        node.textContent = message;
+        node.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => node.classList.remove("show"), 2100);
+      }
+
+      document.getElementById("battleBtn").addEventListener("click", startBattle);
+      document.getElementById("restartBtn").addEventListener("click", resetBattle);
+      document.getElementById("recruitBtn").addEventListener("click", recruit);
+      document.getElementById("upgradeBtn").addEventListener("click", upgradeSelected);
+      document.getElementById("supplyBtn").addEventListener("click", claimSupply);
+      render();
+    })();
+  </script>
+</body>
+</html>
