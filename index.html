@@ -134,6 +134,15 @@
     .collection-item { display: grid; place-items: center; min-height: 69px; border: 1px solid var(--line); border-radius: 13px; background: #fbfcff; }
     .collection-item span:first-child { font-size: 24px; }
     .collection-item span:last-child { color: var(--muted); font-size: 9px; }
+    .gear-list { display: grid; gap: 8px; padding: 2px 16px 0; }
+    .gear-item { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 10px; border: 1px solid var(--line); border-radius: 13px; background: #fbfcff; }
+    .gear-info { min-width: 0; }
+    .gear-name { font-size: 12px; font-weight: 800; }
+    .gear-desc { margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .gear-empty { padding: 10px; color: var(--muted); font-size: 11px; text-align: center; }
+    .gear-item .btn { flex: 0 0 auto; min-height: 34px; padding: 0 10px; font-size: 11px; }
+    .progression-actions { display: flex; gap: 8px; }
+    .progression-actions .btn { white-space: nowrap; }
     .toast {
       position: fixed; z-index: 10; left: 50%; bottom: 24px; padding: 11px 16px; border-radius: 12px;
       color: #fff; background: #263650eF; box-shadow: 0 8px 24px #17263c30; font-size: 13px;
@@ -167,7 +176,8 @@
       .fighter { min-width: 60px; }
       .fighter .avatar { width: 54px; height: 54px; font-size: 27px; }
       .upgrade-row { align-items: flex-start; flex-direction: column; }
-      .upgrade-row .btn { width: 100%; }
+      .progression-actions { width: 100%; }
+      .progression-actions .btn { flex: 1; min-height: 38px; padding: 0 9px; font-size: 11px; }
     }
   </style>
 </head>
@@ -227,7 +237,10 @@
               <div class="selected-name" id="selectedName">选择一位伙伴</div>
               <div class="selected-desc" id="selectedDesc">升级可提升攻击力与生命值。</div>
             </div>
-            <button class="btn secondary" id="upgradeBtn" type="button">⬆️ 升级 · 50</button>
+            <div class="progression-actions">
+              <button class="btn secondary" id="upgradeBtn" type="button">⬆️ 升级 · 50</button>
+              <button class="btn gold" id="starBtn" type="button">⭐ 升星</button>
+            </div>
           </div>
         </section>
       </section>
@@ -246,6 +259,14 @@
             <div class="quest-row"><span>招募 2 位伙伴</span><span class="quest-reward" id="recruitReward">🎁 40</span></div>
             <div class="quest-track"><div class="quest-fill" id="recruitProgress" style="width:0%"></div></div>
           </div>
+        </section>
+
+        <section class="panel side-panel">
+          <div class="panel-head">
+            <h2 class="panel-title">装备工坊</h2>
+            <span class="hint">胜利后随机掉落</span>
+          </div>
+          <div class="gear-list" id="gearList"></div>
         </section>
 
         <section class="panel side-panel">
@@ -289,14 +310,19 @@
         { name: "漂流海盗", emoji: "🏴‍☠️", hp: 92, atk: 13 },
         { name: "深海守卫", emoji: "🐡", hp: 125, atk: 15 }
       ];
+      const gearTypes = [
+        { name: "潮汐短刃", emoji: "🗡️", slot: "武器", atk: 8, hp: 0 },
+        { name: "珊瑚护甲", emoji: "🛡️", slot: "护甲", atk: 0, hp: 45 },
+        { name: "海星吊坠", emoji: "⭐", slot: "饰品", atk: 4, hp: 24 }
+      ];
       const freshState = () => ({
         coins: 280, gems: 8, stage: 1, wins: 0, recruits: 0,
         questWinClaimed: false, questRecruitClaimed: false,
-        selectedId: 1, nextId: 4,
+        selectedId: 1, nextId: 4, nextGearId: 1, equipment: [],
         heroes: [
-          { id: 1, type: 0, level: 1, active: true },
-          { id: 2, type: 1, level: 1, active: true },
-          { id: 3, type: 2, level: 1, active: true }
+          { id: 1, type: 0, level: 1, stars: 1, duplicates: 0, active: true },
+          { id: 2, type: 1, level: 1, stars: 1, duplicates: 0, active: true },
+          { id: 3, type: 2, level: 1, stars: 1, duplicates: 0, active: true }
         ]
       });
       let state = loadState();
@@ -307,7 +333,10 @@
         try {
           const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
           if (saved && Array.isArray(saved.heroes) && typeof saved.coins === "number") {
-            return { ...freshState(), ...saved, heroes: saved.heroes };
+            const restored = { ...freshState(), ...saved, heroes: saved.heroes };
+            restored.heroes = restored.heroes.map(hero => ({ stars: 1, duplicates: 0, ...hero }));
+            restored.equipment = Array.isArray(saved.equipment) ? saved.equipment : [];
+            return restored;
           }
         } catch (error) {
           console.warn("读取本地进度失败，将使用新游戏进度。", error);
@@ -325,8 +354,15 @@
       }
 
       function heroType(hero) { return heroTypes[hero.type]; }
-      function heroHp(hero) { return heroType(hero).hp + (hero.level - 1) * 24; }
-      function heroAtk(hero) { return heroType(hero).atk + (hero.level - 1) * 5; }
+      function equippedGear(hero) { return state.equipment.filter(item => item.equippedTo === hero.id); }
+      function heroHp(hero) {
+        const gearHp = equippedGear(hero).reduce((total, item) => total + item.hp, 0);
+        return Math.round((heroType(hero).hp + (hero.level - 1) * 24) * (1 + (hero.stars - 1) * .1)) + gearHp;
+      }
+      function heroAtk(hero) {
+        const gearAtk = equippedGear(hero).reduce((total, item) => total + item.atk, 0);
+        return Math.round((heroType(hero).atk + (hero.level - 1) * 5) * (1 + (hero.stars - 1) * .15)) + gearAtk;
+      }
       function activeHeroes() { return state.heroes.filter(hero => hero.active); }
       function selectedHero() { return state.heroes.find(hero => hero.id === state.selectedId); }
       function enemyHp(enemy) { return enemy.maxHp; }
@@ -345,19 +381,24 @@
         renderCollection();
         const chosen = selectedHero();
         document.getElementById("selectedName").textContent = chosen
-          ? `${heroType(chosen).emoji} ${heroType(chosen).name} · Lv.${chosen.level}`
+          ? `${heroType(chosen).emoji} ${heroType(chosen).name} · Lv.${chosen.level} · ⭐${chosen.stars}`
           : "选择一位伙伴";
         document.getElementById("selectedDesc").textContent = chosen
-          ? `${heroType(chosen).role}　攻击 ${heroAtk(chosen)}　生命 ${heroHp(chosen)}`
-          : "升级可提升攻击力与生命值。";
+          ? `${heroType(chosen).role}　攻击 ${heroAtk(chosen)}　生命 ${heroHp(chosen)}　重复伙伴 ${chosen.duplicates || 0}`
+          : "升级、穿戴装备或消耗重复伙伴来升星。";
         document.getElementById("upgradeBtn").disabled = !chosen || state.coins < upgradeCost(chosen);
         document.getElementById("upgradeBtn").textContent = `⬆️ 升级 · ${chosen ? upgradeCost(chosen) : 50}`;
+        document.getElementById("starBtn").disabled = !chosen || chosen.duplicates < 1 || chosen.stars >= 5;
+        document.getElementById("starBtn").textContent = chosen
+          ? chosen.stars >= 5 ? "⭐ 已满星" : `⭐ 升星 (${chosen.duplicates}/1)`
+          : "⭐ 升星";
         document.getElementById("recruitBtn").disabled = state.coins < 100;
         document.getElementById("supplyBtn").disabled = false;
         document.getElementById("battleBtn").disabled = battle.status === "running" || activeHeroes().length === 0;
         document.getElementById("battleBtn").textContent = battle.status === "running"
           ? "⚔️ 战斗进行中" : battle.status === "won" ? "🏁 已获胜" : battle.status === "lost" ? "🔁 再试一次" : "⚔️ 开始战斗";
         document.getElementById("restartBtn").disabled = battle.status === "running" || activeHeroes().length === 0;
+        renderEquipment();
       }
 
       function renderRoster() {
@@ -371,7 +412,7 @@
               <span class="hero-icon">${type.emoji}</span>
               <span class="hero-meta"><span class="hero-name">${escapeHtml(type.name)}</span><span class="hero-class">${escapeHtml(type.role)}</span></span>
             </div>
-            <div class="hero-stats"><span>Lv.${hero.level}　⚔ ${heroAtk(hero)}</span><span class="badge">${hero.active ? "上阵" : "待命"}</span></div>
+            <div class="hero-stats"><span>Lv.${hero.level}　⭐${hero.stars}　⚔ ${heroAtk(hero)}</span><span class="badge">${hero.active ? "上阵" : "待命"}</span></div>
           </button>`;
         }).join("");
         roster.querySelectorAll("[data-hero-id]").forEach(button => {
@@ -420,6 +461,78 @@
           const discovered = state.heroes.some(hero => hero.type === heroTypes.indexOf(type));
           return `<div class="collection-item" title="${escapeHtml(type.name)}"><span>${discovered ? type.emoji : "❔"}</span><span>${discovered ? escapeHtml(type.name) : "未发现"}</span></div>`;
         }).join("");
+      }
+
+      function renderEquipment() {
+        const list = document.getElementById("gearList");
+        if (!state.equipment.length) {
+          list.innerHTML = '<div class="gear-empty">还没有装备，赢得远征即可获得随机装备。</div>';
+          return;
+        }
+        list.innerHTML = state.equipment.map(item => {
+          const gear = gearTypes[item.type];
+          const owner = state.heroes.find(hero => hero.id === item.equippedTo);
+          const stats = [item.atk ? `攻击 +${item.atk}` : "", item.hp ? `生命 +${item.hp}` : ""].filter(Boolean).join(" · ");
+          const equippedBySelected = owner && owner.id === state.selectedId;
+          return `<div class="gear-item">
+            <div class="gear-info">
+              <div class="gear-name">${gear.emoji} ${escapeHtml(gear.name)}</div>
+              <div class="gear-desc">${gear.slot} · ${stats}${owner ? ` · ${escapeHtml(heroType(owner).name)}` : ""}</div>
+            </div>
+            <button class="btn ${equippedBySelected ? "secondary" : ""}" type="button" data-gear-id="${item.id}">
+              ${equippedBySelected ? "卸下" : owner ? "换给我" : "穿戴"}
+            </button>
+          </div>`;
+        }).join("");
+        list.querySelectorAll("[data-gear-id]").forEach(button => {
+          button.addEventListener("click", () => toggleEquipment(Number(button.dataset.gearId)));
+        });
+      }
+
+      function toggleEquipment(id) {
+        if (battle.status === "running") return showToast("战斗中无法更换装备");
+        const hero = selectedHero();
+        const item = state.equipment.find(gear => gear.id === id);
+        if (!hero || !item) return showToast("请先选择伙伴");
+        if (item.equippedTo === hero.id) {
+          item.equippedTo = null;
+          showToast(`${gearTypes[item.type].name} 已卸下`);
+        } else {
+          const slot = gearTypes[item.type].slot;
+          state.equipment.forEach(gear => {
+            if (gear.equippedTo === hero.id && gearTypes[gear.type].slot === slot) gear.equippedTo = null;
+          });
+          item.equippedTo = hero.id;
+          showToast(`${heroType(hero).name} 穿戴了 ${gearTypes[item.type].name}`);
+        }
+        saveState();
+        render();
+      }
+
+      function upgradeStar() {
+        const hero = selectedHero();
+        if (!hero) return showToast("请先选择伙伴");
+        if (hero.stars >= 5) return showToast("伙伴已经满星");
+        if (hero.duplicates < 1) return showToast("还需要一位重复伙伴才能升星");
+        hero.duplicates -= 1;
+        hero.stars += 1;
+        saveState();
+        render();
+        showToast(`${heroType(hero).name} 升至 ⭐${hero.stars}，属性提升！`);
+      }
+
+      function awardEquipment() {
+        const type = Math.floor(Math.random() * gearTypes.length);
+        const gear = gearTypes[type];
+        const item = {
+          id: state.nextGearId++,
+          type,
+          atk: gear.atk ? gear.atk + Math.floor((state.stage - 1) / 5) * 2 : 0,
+          hp: gear.hp ? gear.hp + Math.floor((state.stage - 1) / 5) * 10 : 0,
+          equippedTo: null
+        };
+        state.equipment.push(item);
+        return gear;
       }
 
       function makeEnemies() {
@@ -481,16 +594,24 @@
         const type = undiscovered.length
           ? undiscovered[Math.floor(Math.random() * undiscovered.length)]
           : Math.floor(Math.random() * heroTypes.length);
-        const hero = { id: state.nextId++, type, level: 1, active: activeHeroes().length < 3 };
-        state.heroes.push(hero);
+        let hero = state.heroes.find(item => item.type === type);
+        const duplicate = Boolean(hero);
+        if (hero) {
+          hero.duplicates = (hero.duplicates || 0) + 1;
+        } else {
+          hero = { id: state.nextId++, type, level: 1, stars: 1, duplicates: 0, active: activeHeroes().length < 3 };
+          state.heroes.push(hero);
+        }
         state.selectedId = hero.id;
         state.recruits += 1;
         if (state.recruits >= 2 && !state.questRecruitClaimed) {
           state.questRecruitClaimed = true;
           state.coins += 40;
-          showToast(`招募成功：${heroType(hero).name}！目标奖励 +40 贝币`);
+          showToast(`${duplicate ? "获得重复伙伴" : "招募成功"}：${heroType(hero).name}${duplicate ? `，升星材料 ${hero.duplicates}/1` : ""}！目标奖励 +40 贝币`);
         } else {
-          showToast(`新伙伴加入：${heroType(hero).name}`);
+          showToast(duplicate
+            ? `获得重复伙伴：${heroType(hero).name}，升星材料 ${hero.duplicates}/1`
+            : `新伙伴加入：${heroType(hero).name}`);
         }
         saveState();
         render();
@@ -548,9 +669,10 @@
         battle.status = won ? "won" : "lost";
         if (won) {
           const reward = 45 + state.stage * 15;
+          const droppedGear = awardEquipment();
           state.coins += reward;
           state.wins += 1;
-          document.getElementById("battleLog").textContent = `远征胜利！获得 ${reward} 枚贝币。`;
+          document.getElementById("battleLog").textContent = `远征胜利！获得 ${reward} 枚贝币和装备：${droppedGear.name}。`;
           if (!state.questWinClaimed) {
             state.questWinClaimed = true;
             state.coins += 80;
@@ -584,6 +706,7 @@
       document.getElementById("restartBtn").addEventListener("click", resetBattle);
       document.getElementById("recruitBtn").addEventListener("click", recruit);
       document.getElementById("upgradeBtn").addEventListener("click", upgradeSelected);
+      document.getElementById("starBtn").addEventListener("click", upgradeStar);
       document.getElementById("supplyBtn").addEventListener("click", claimSupply);
       render();
     })();
